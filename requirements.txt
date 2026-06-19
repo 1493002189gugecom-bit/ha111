@@ -1,10 +1,22 @@
-openai-whisper>=20231117
-edge-tts>=6.1.9
-pydub>=0.25.1
-requests>=2.31.0
+# ASR
+funasr>=1.0.0
+
+# VAD
+silero-vad>=5.0
+onnxruntime>=1.15.0
+
+# Audio I/O
 sounddevice>=0.4.6
 soundfile>=0.12.1
 numpy>=1.24.0
-PyAudio>=0.2.13
+
+# TTS
+edge-tts>=6.1.9
+pydub>=0.25.1
+
+# HTTP & Config
+requests>=2.31.0
 python-dotenv>=1.0.0
 
+# PyAudio (legacy — kept for record.py compatibility)
+PyAudio>=0.2.13
