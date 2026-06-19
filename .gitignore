@@ -29,3 +29,6 @@ command_history.json
 .DS_Store
 Thumbs.db
 
+# 工作树
+.worktrees/
+
