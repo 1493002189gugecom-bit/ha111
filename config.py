@@ -12,6 +12,9 @@ DEEPSEEK_API_URL = os.getenv("DEEPSEEK_API_URL", "https://api.deepseek.com/v1/ch
 HOME_ASSISTANT_TOKEN = os.getenv("HOME_ASSISTANT_TOKEN", "")
 HOME_ASSISTANT_URL = os.getenv("HOME_ASSISTANT_URL", "http://localhost:8123")
 
+# ASR 引擎选择: "sensevoice" (推荐) 或 "whisper" (回退)
+ASR_ENGINE = os.getenv("ASR_ENGINE", "sensevoice").lower()
+
 # 验证必要的配置
 if not DEEPSEEK_API_KEY:
     print("警告: DEEPSEEK_API_KEY未设置，请在.env文件中配置")

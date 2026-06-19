@@ -5,8 +5,15 @@ import multiprocessing
 import asyncio
 from datetime import datetime
 
-from VAD import record_audio  # 每次自动录一段
-from ASR import transcribe
+from config import ASR_ENGINE
+
+# 根据配置选择 ASR 引擎
+if ASR_ENGINE == "whisper":
+    from VAD import record_audio  # 回退: 能量阈值VAD
+    from ASR import transcribe  # 回退: Whisper
+else:
+    from silero_vad import record_audio  # 默认: Silero VAD
+    from sensevoice_asr import transcribe  # 默认: SenseVoice
 from LLM import get_intent
 from control import control_device
 from TTS import speak
