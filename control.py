@@ -1,57 +1,81 @@
-
-# 控制homeassistant
+"""Control Home Assistant devices from normalized intents."""
 
 import requests
+
 from config import HOME_ASSISTANT_TOKEN, HOME_ASSISTANT_URL
-from hamap import DEVICE_MAP,ACTION_MAP
+from hamap import get_entity_id, get_service_for_action, normalize_action
 from logger import setup_logger
 
 logger = setup_logger("CONTROL")
 
-def control_device(intent):
-    """
-    根据用户意图控制设备
 
-    此函数通过发送HTTP请求到Home Assistant API来控制设备的开关
-    它根据传入的intent字典中包含的设备名称和动作来执行相应的控制操作
+class ControlResult(dict):
+    """Dict result that remains compatible with old boolean checks."""
 
-    参数:
-    intent (dict): 包含用户意图的信息，包括设备名称和所需的动作
-    """
-    # 设置请求Home Assistant API所需的头部信息，包括认证令牌和内容类型
-    headers = {
+    def __bool__(self):
+        return bool(self.get("ok"))
+
+
+def _result(ok, entity_id=None, state=None, error=None):
+    return ControlResult(
+        {
+            "ok": ok,
+            "entity_id": entity_id,
+            "state": state,
+            "error": error,
+        }
+    )
+
+
+def _headers():
+    return {
         "Authorization": f"Bearer {HOME_ASSISTANT_TOKEN}",
-        "Content-Type": "application/json"
+        "Content-Type": "application/json",
     }
 
-    # 从intent中提取设备名称和动作
-    entity = intent["设备"]
-    action = intent["操作"]
-    # 假设所有设备都是灯，因此domain为"light"
 
-    # 从操作映射表获取操作名称
-    service = ACTION_MAP.get(action)
-    # 从设备映射表获取设备id
-    entity_id = DEVICE_MAP.get(entity)
+def _normalize_control_intent(intent):
+    device = intent.get("device", intent.get("设备"))
+    raw_action = intent.get("action", intent.get("操作"))
+    return device, normalize_action(raw_action), raw_action
 
-    # 提取 domain，例如 light.guadeng -> light
-    domain = entity_id.split(".")[0]
 
-    # 构造请求URL
+def control_device(intent, session=None):
+    """Control a configured Home Assistant entity.
+
+    Returns a structured result:
+    {"ok": bool, "entity_id": str|None, "state": str|None, "error": str|None}
+    """
+    session = session or requests
+    device, action, raw_action = _normalize_control_intent(intent)
+
+    entity_id = get_entity_id(device)
+    if not entity_id:
+        return _result(False, error=f"未配置设备：{device}")
+
+    service = get_service_for_action(entity_id, action)
+    if not service:
+        return _result(False, entity_id=entity_id, error=f"当前设备暂不支持动作：{raw_action}")
+
+    domain = entity_id.split(".", 1)[0]
     url = f"{HOME_ASSISTANT_URL}/api/services/{domain}/{service}"
-    # 准备请求数据，指定要控制的设备
     data = {"entity_id": entity_id}
 
-    # 发送POST请求到Home Assistant API
     try:
-        r = requests.post(url, headers=headers, json=data, timeout=5)
-        logger.info(f"控制结果: {r.status_code}")
-        if r.status_code == 200:
-            logger.info(f"设备控制成功: {entity} - {action}")
-        else:
-            logger.warning(f"设备控制失败: {entity} - {action}, 状态码: {r.status_code}")
-        return r.status_code == 200
-    except requests.exceptions.RequestException as e:
-        logger.error(f"控制设备时发生错误: {e}")
-        return False
+        response = session.post(
+            url,
+            headers=_headers(),
+            json=data,
+            timeout=5,
+        )
+    except requests.exceptions.RequestException as error:
+        logger.error(f"控制设备时发生错误: {error}")
+        return _result(False, entity_id=entity_id, error=f"Home Assistant 无法连接：{error}")
 
+    if response.status_code not in (200, 201):
+        logger.warning(f"设备控制失败: {device} {action}, 状态码: {response.status_code}")
+        return _result(False, entity_id=entity_id, error=f"Home Assistant 控制失败：HTTP {response.status_code}")
+
+    state = "on" if service == "turn_on" else "off"
+    logger.info(f"设备控制成功: {device} {action}")
+    return _result(True, entity_id=entity_id, state=state)

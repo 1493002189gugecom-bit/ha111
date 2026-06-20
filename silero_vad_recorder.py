@@ -8,6 +8,7 @@ Interface:
 
 import os
 import time
+import math
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
@@ -15,6 +16,12 @@ from collections import deque
 from logger import setup_logger
 
 logger = setup_logger("VAD")
+
+
+def _frame_samples_for_silero(sr, frame_duration):
+    """Return a block size long enough for Silero's minimum chunk length."""
+    min_samples = math.ceil(sr / 31.25)
+    return max(int(sr * frame_duration), min_samples)
 
 
 def _load_silero_vad():
@@ -44,7 +51,7 @@ def record_audio():
     # --- Config ---
     sr = 16000
     frame_duration = 0.03  # 30ms frames
-    frame_samples = int(sr * frame_duration)
+    frame_samples = _frame_samples_for_silero(sr, frame_duration)
     silence_timeout = 1.2  # seconds of silence before declaring end-of-speech
     pre_buffer_duration = 0.5  # seconds of audio kept before speech start
     save_path = "voice"

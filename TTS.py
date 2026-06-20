@@ -4,6 +4,7 @@ import asyncio
 import edge_tts
 from pydub import AudioSegment
 from pydub.playback import play
+from config import TTS_ENABLED
 from logger import setup_logger
 
 logger = setup_logger("TTS")
@@ -21,5 +22,8 @@ async def async_speak(text):
         logger.error(f"语音合成失败: {e}")
 
 def speak(text):
+    if not TTS_ENABLED:
+        logger.info(f"TTS已关闭，跳过播报: {text}")
+        return
     asyncio.run(async_speak(text))
 
