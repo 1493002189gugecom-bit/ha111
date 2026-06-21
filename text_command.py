@@ -18,16 +18,19 @@ def run_text_command(
     format_func=None,
     weather_status_func=None,
     weather_format_func=None,
+    speaker_id="unknown",
 ):
     """Run one text command and return printable output lines."""
     lines = [f"输入: {text}"]
     intent = get_intent_func(text)
     intent_type = intent.get("type", "invalid") if isinstance(intent, dict) else "invalid"
     lines.append(f"意图: {intent_type}")
+    lines.append(f"说话人: {speaker_id}")
 
     kwargs = {
         "save_func": _no_save,
         "tts_enabled": False,
+        "context": {"speaker": {"speaker_id": speaker_id, "source": "text"}},
     }
     if control_func is not None:
         kwargs["control_func"] = control_func

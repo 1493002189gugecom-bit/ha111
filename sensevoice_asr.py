@@ -3,14 +3,47 @@ SenseVoice Chinese ASR module.
 Replaces ASR.py (Whisper) with FunASR SenseVoiceSmall for better Chinese accuracy.
 
 Interface:
-    transcribe(file_path: str) -> str  -- returns transcribed text
+    transcribe(file_path: str) -> str  -- returns cleaned transcribed text
 """
+
+import re
 
 from logger import setup_logger
 
 logger = setup_logger("ASR")
 
 _model = None
+_LAST_TRANSCRIPTION = None
+
+
+def parse_transcription_result(text):
+    """Split SenseVoice rich-text tags from user-facing text."""
+    raw_text = (text or "").strip()
+    tags = re.findall(r"<\|([^|]+)\|>", raw_text)
+    cleaned = re.sub(r"<\|[^|]+\|>", "", raw_text).strip()
+
+    metadata = {
+        "raw_text": raw_text,
+        "text": cleaned,
+        "language": None,
+        "emotion": None,
+        "event": None,
+        "itn": False,
+    }
+    for tag in tags:
+        if tag in {"zh", "en", "ja", "ko", "yue", "nospeech"}:
+            metadata["language"] = tag
+        elif tag.startswith("EMO_"):
+            metadata["emotion"] = tag
+        elif tag == "withitn":
+            metadata["itn"] = True
+        else:
+            metadata["event"] = tag
+    return metadata
+
+
+def get_last_transcription():
+    return _LAST_TRANSCRIPTION
 
 
 def _load_model():
@@ -19,14 +52,12 @@ def _load_model():
     try:
         from funasr import AutoModel
     except ImportError:
-        raise ImportError(
-            "funasr not installed. Run: pip install funasr"
-        )
+        raise ImportError("funasr not installed. Run: pip install funasr")
 
     logger.info("Loading SenseVoice model (第一次加载需要下载~40MB)...")
     _model = AutoModel(
         model="iic/SenseVoiceSmall",
-        disable_update=True,  # 只推理，不自动更新
+        disable_update=True,
     )
     logger.info("SenseVoice model loaded")
     return _model
@@ -36,13 +67,9 @@ def transcribe(file_path: str) -> str:
     """
     Transcribe an audio file to Chinese text using SenseVoice.
 
-    Args:
-        file_path: Path to WAV audio file (16kHz, mono, float32).
-
-    Returns:
-        Transcribed text string, stripped of leading/trailing whitespace.
+    Returns cleaned user-facing text, while retaining rich tags in metadata.
     """
-    global _model
+    global _model, _LAST_TRANSCRIPTION
     if _model is None:
         _load_model()
 
@@ -50,13 +77,15 @@ def transcribe(file_path: str) -> str:
     try:
         result = _model.generate(
             input=file_path,
-            language="zh",       # Force Chinese
-            use_itn=True,        # Inverse text normalization (123→一二三)
+            language="zh",
+            use_itn=True,
         )
-        # The result is a list of dicts: [{"text": "...", ...}]
-        text = result[0]["text"].strip()
-        logger.info(f"识别结果: {text}")
-        return text
-    except Exception as e:
-        logger.error(f"语音识别失败: {e}", exc_info=True)
+        parsed = parse_transcription_result(result[0]["text"])
+        _LAST_TRANSCRIPTION = parsed
+        logger.info(f"识别结果: {parsed['text']}")
+        logger.debug(f"识别原文: {parsed['raw_text']}")
+        return parsed["text"]
+    except Exception as error:
+        logger.error(f"语音识别失败: {error}", exc_info=True)
+        _LAST_TRANSCRIPTION = None
         return ""

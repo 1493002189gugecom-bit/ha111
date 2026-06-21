@@ -5,17 +5,19 @@ import multiprocessing
 import queue
 import threading
 import time
+import json
 
 from command_processor import process_intent
 from config import ASR_ENGINE, CONSOLE_OUTPUT
 from LLM import get_intent
 from logger import setup_logger
+from speaker_recognition import identify_speaker
 
 if ASR_ENGINE == "whisper":
     from ASR import transcribe
     from VAD import record_audio
 else:
-    from sensevoice_asr import transcribe
+    from sensevoice_asr import get_last_transcription, transcribe
     from silero_vad_recorder import record_audio
 
 logger = setup_logger("MAIN")
@@ -28,6 +30,35 @@ def observe(label, value, output_func=print):
     """Print an observable pipeline step for local simulation testing."""
     if CONSOLE_OUTPUT:
         output_func(f"[{label}] {value}")
+
+
+def format_speaker_observation(speaker):
+    speaker_id = speaker.get("speaker_id", "unknown")
+    source = speaker.get("source", "unknown")
+    score = speaker.get("score", speaker.get("confidence"))
+    if score is None:
+        return f"{speaker_id} ({source})"
+    try:
+        return f"{speaker_id} ({source}, {float(score):.2f})"
+    except (TypeError, ValueError):
+        return f"{speaker_id} ({source})"
+
+
+def format_intent_observation(intent):
+    if not isinstance(intent, dict):
+        return str(intent)
+    keys = ("type", "device", "action", "confidence", "reason")
+    compact = {key: intent[key] for key in keys if key in intent}
+    return json.dumps(compact or intent, ensure_ascii=False)
+
+
+def summarize_result(result):
+    if not isinstance(result, dict):
+        return str(result)
+    reply = result.get("reply")
+    if reply:
+        return reply
+    return json.dumps(result, ensure_ascii=False)
 
 
 def listen_loop():
@@ -47,15 +78,21 @@ def process_one_audio(path, output_func=print, tts_enabled=None):
         text = transcribe(path)
         logger.info(f"识别内容: {text}")
         observe("ASR", text, output_func=output_func)
+        speaker = identify_speaker(path)
+        observe("SPEAKER", format_speaker_observation(speaker), output_func=output_func)
         intent = get_intent(text)
         logger.info(f"解析意图: {intent}")
-        observe("INTENT", intent, output_func=output_func)
+        observe("INTENT", format_intent_observation(intent), output_func=output_func)
+        context = {"audio_path": path, "speaker": speaker}
+        if ASR_ENGINE != "whisper":
+            context["asr"] = get_last_transcription()
         if tts_enabled is None:
-            result = process_intent(text, intent)
+            result = process_intent(text, intent, context=context)
         else:
-            result = process_intent(text, intent, tts_enabled=tts_enabled)
-        logger.info(f"处理结果: {result}")
-        observe("RESULT", result.get("reply", result), output_func=output_func)
+            result = process_intent(text, intent, tts_enabled=tts_enabled, context=context)
+        logger.info(f"处理结果: {summarize_result(result)}")
+        observe("RESULT", summarize_result(result), output_func=output_func)
+        result.setdefault("speaker", speaker)
         return result
     except Exception as error:
         logger.error(f"[process_one_audio] 异常: {error}", exc_info=True)
@@ -66,10 +103,15 @@ async def process_audio_async(path):
     """Transcribe an audio file in a worker thread."""
     try:
         logger.info(f"开始识别: {path}")
+        speaker = await asyncio.to_thread(identify_speaker, path)
         text = await asyncio.to_thread(transcribe, path)
         logger.info(f"识别内容: {text}")
+        observe("SPEAKER", format_speaker_observation(speaker))
         observe("ASR", text)
-        result_queue.put(text)
+        item = {"audio_path": path, "text": text, "speaker": speaker}
+        if ASR_ENGINE != "whisper":
+            item["asr"] = get_last_transcription()
+        result_queue.put(item)
     except Exception as error:
         logger.error(f"[process_audio_async] 异常: {error}", exc_info=True)
 
@@ -78,13 +120,24 @@ def handle_result():
     """Convert recognized text into an intent and execute it."""
     try:
         while True:
-            text = result_queue.get()
+            item = result_queue.get()
+            if isinstance(item, dict):
+                text = item.get("text", "")
+                context = {
+                    "audio_path": item.get("audio_path"),
+                    "speaker": item.get("speaker", {"speaker_id": "unknown"}),
+                }
+                if item.get("asr") is not None:
+                    context["asr"] = item.get("asr")
+            else:
+                text = item
+                context = {"speaker": {"speaker_id": "unknown", "source": "legacy"}}
             intent = get_intent(text)
             logger.info(f"解析意图: {intent}")
-            observe("INTENT", intent)
-            result = process_intent(text, intent)
-            logger.info(f"处理结果: {result}")
-            observe("RESULT", result.get("reply", result))
+            observe("INTENT", format_intent_observation(intent))
+            result = process_intent(text, intent, context=context)
+            logger.info(f"处理结果: {summarize_result(result)}")
+            observe("RESULT", summarize_result(result))
     except Exception as error:
         logger.error(f"[handle_result] 异常: {error}", exc_info=True)
 
