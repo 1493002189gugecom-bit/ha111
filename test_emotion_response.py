@@ -6,6 +6,32 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 
 class EmotionResponseTests(unittest.TestCase):
+    def test_process_intent_preserves_public_signature(self):
+        import inspect
+
+        from command_processor import process_intent
+
+        self.assertEqual(
+            list(inspect.signature(process_intent).parameters),
+            [
+                "text",
+                "intent",
+                "control_func",
+                "status_func",
+                "format_func",
+                "speak_func",
+                "save_func",
+                "history_func",
+                "weather_status_func",
+                "weather_format_func",
+                "context",
+                "profile_func",
+                "permission_func",
+                "preference_func",
+                "tts_enabled",
+            ],
+        )
+
     def test_native_emotions_map_to_expected_strategies(self):
         from emotion_response import get_response_strategy
 

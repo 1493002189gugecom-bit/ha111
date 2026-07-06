@@ -226,30 +226,46 @@ def _emotion_from_context(context):
     }
 
 
-def process_intent(*args, **kwargs):
+def process_intent(
+    text,
+    intent,
+    control_func=control_device,
+    status_func=get_device_status,
+    format_func=format_status_reply,
+    speak_func=speak,
+    save_func=save_command,
+    history_func=get_recent_commands,
+    weather_status_func=get_weather_status,
+    weather_format_func=format_weather_reply,
+    context=None,
+    profile_func=get_speaker_profile,
+    permission_func=is_intent_allowed,
+    preference_func=apply_speaker_preferences,
+    tts_enabled=TTS_ENABLED,
+):
     """Execute an intent, then style only its user-facing response."""
-    call_args = list(args)
-    context = kwargs.get("context")
-    if context is None and len(call_args) > 10:
-        context = call_args[10]
     emotion = _emotion_from_context(context)
 
-    if len(call_args) > 5:
-        speak_func = call_args[5]
+    def styled_speak(value):
+        speak_func(style_reply(value, emotion["strategy"]))
 
-        def styled_speak(text):
-            speak_func(style_reply(text, emotion["strategy"]))
-
-        call_args[5] = styled_speak
-    else:
-        speak_func = kwargs.get("speak_func", speak)
-
-        def styled_speak(text):
-            speak_func(style_reply(text, emotion["strategy"]))
-
-        kwargs["speak_func"] = styled_speak
-
-    result = _process_intent_core(*call_args, **kwargs)
+    result = _process_intent_core(
+        text,
+        intent,
+        control_func=control_func,
+        status_func=status_func,
+        format_func=format_func,
+        speak_func=styled_speak,
+        save_func=save_func,
+        history_func=history_func,
+        weather_status_func=weather_status_func,
+        weather_format_func=weather_format_func,
+        context=context,
+        profile_func=profile_func,
+        permission_func=permission_func,
+        preference_func=preference_func,
+        tts_enabled=tts_enabled,
+    )
     if isinstance(result, dict):
         if "reply" in result:
             result["reply"] = style_reply(result["reply"], emotion["strategy"])
