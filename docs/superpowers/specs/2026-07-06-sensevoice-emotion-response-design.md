@@ -48,7 +48,7 @@ audio
   -> rich-tag parser
   -> transcription metadata
   -> emotion strategy mapper
-  -> LLM response context
+  -> deterministic response styling
   -> response for the current turn
 ```
 
@@ -82,16 +82,23 @@ The mapper is deterministic and has no model or network dependency:
 The native label and mapped strategy are separate fields. Mapping never
 overwrites the original model output.
 
-### LLM Integration
+### Response Integration
 
-The response layer receives the recognized text and the mapped response
-strategy. The strategy is a style instruction only:
+The current project uses DeepSeek only for intent recognition; user-facing
+replies are generated deterministically in `command_processor.py`. The
+response layer therefore receives the mapped strategy and applies a
+deterministic style rule without making another LLM request. The strategy is
+style context only:
 
 - It may alter wording, warmth, brevity, and whether to ask a follow-up.
 - It must not alter the recognized user request.
 - It must not alter intent classification, device entities, service names,
   control parameters, confirmation requirements, or authorization.
 - It applies only to the current utterance and is not persisted as user mood.
+
+The strategy remains present in the processing context so a future
+conversational response model can consume the same interface without changing
+emotion parsing or device execution.
 
 ## Data Contract
 
