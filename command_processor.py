@@ -114,7 +114,7 @@ def _process_intent_core(
 
     if intent_type in ("clarify", "澄清", "确认"):
         reply = intent.get("reason", "我不太确定要控制哪个设备或怎么操作")
-        _maybe_speak(reply, speak_func, tts_enabled)
+        # Model clarification reasons are useful in logs but too verbose for TTS.
         save_func(text, intent, success=False, context=context)
         return {"ok": False, "reply": reply, "intent": intent, "speaker": speaker}
 
