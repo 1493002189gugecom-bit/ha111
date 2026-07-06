@@ -28,6 +28,39 @@ class ConsoleOutputTests(unittest.TestCase):
         self.assertTrue(parsed["itn"])
         self.assertIn("<|EMO_UNKNOWN|>", parsed["raw_text"])
 
+    def test_sensevoice_native_emotions_are_not_misclassified_as_events(self):
+        from sensevoice_asr import parse_transcription_result
+
+        emotions = (
+            "HAPPY",
+            "SAD",
+            "ANGRY",
+            "NEUTRAL",
+            "FEARFUL",
+            "DISGUSTED",
+            "SURPRISED",
+            "OTHER",
+            "EMO_UNKNOWN",
+        )
+        for emotion in emotions:
+            with self.subTest(emotion=emotion):
+                parsed = parse_transcription_result(
+                    f"<|zh|><|{emotion}|><|Speech|><|withitn|>test"
+                )
+                self.assertEqual(parsed["emotion"], emotion)
+                self.assertEqual(parsed["event"], "Speech")
+                self.assertEqual(parsed["text"], "test")
+
+    def test_sensevoice_audio_event_is_preserved(self):
+        from sensevoice_asr import parse_transcription_result
+
+        parsed = parse_transcription_result(
+            "<|zh|><|NEUTRAL|><|Laughter|><|withitn|>hello"
+        )
+
+        self.assertEqual(parsed["emotion"], "NEUTRAL")
+        self.assertEqual(parsed["event"], "Laughter")
+
     def test_process_one_audio_formats_speaker_line_with_source(self):
         import main
 

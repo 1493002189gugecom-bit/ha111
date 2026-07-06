@@ -15,6 +15,32 @@ logger = setup_logger("ASR")
 _model = None
 _LAST_TRANSCRIPTION = None
 
+LANGUAGE_TAGS = {"zh", "en", "ja", "ko", "yue", "nospeech"}
+EMOTION_TAGS = {
+    "HAPPY",
+    "SAD",
+    "ANGRY",
+    "NEUTRAL",
+    "FEARFUL",
+    "DISGUSTED",
+    "SURPRISED",
+    "OTHER",
+    "EMO_UNKNOWN",
+}
+EVENT_TAGS = {
+    "Speech",
+    "BGM",
+    "Laughter",
+    "Applause",
+    "Cry",
+    "Sneeze",
+    "Breath",
+    "Cough",
+    "Sing",
+    "Speech_Noise",
+    "Event_UNK",
+}
+
 
 def parse_transcription_result(text):
     """Split SenseVoice rich-text tags from user-facing text."""
@@ -31,14 +57,14 @@ def parse_transcription_result(text):
         "itn": False,
     }
     for tag in tags:
-        if tag in {"zh", "en", "ja", "ko", "yue", "nospeech"}:
+        if tag in LANGUAGE_TAGS:
             metadata["language"] = tag
-        elif tag.startswith("EMO_"):
+        elif tag in EMOTION_TAGS:
             metadata["emotion"] = tag
+        elif tag in EVENT_TAGS:
+            metadata["event"] = tag
         elif tag == "withitn":
             metadata["itn"] = True
-        else:
-            metadata["event"] = tag
     return metadata
 
 
