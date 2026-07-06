@@ -110,7 +110,7 @@ class ConsoleOutputTests(unittest.TestCase):
             main.get_last_transcription = lambda: {
                 "text": "turn off the light",
                 "emotion": "ANGRY",
-                "event": "Speech",
+                "event": "Laughter",
             }
             main.identify_speaker = lambda path: {
                 "speaker_id": "user_a",
@@ -139,6 +139,7 @@ class ConsoleOutputTests(unittest.TestCase):
                 {"label": "ANGRY", "strategy": "gentle"},
             )
             self.assertIn("[EMOTION] 生气 -> 温和回应", output)
+            self.assertIn("[EVENT] 笑声", output)
         finally:
             (
                 main.transcribe,

@@ -226,6 +226,19 @@ def _emotion_from_context(context):
     }
 
 
+def _audio_event_from_context(context):
+    if not isinstance(context, dict):
+        return {"label": None, "name": None, "notable": False}
+    audio_event = context.get("audio_event")
+    if not isinstance(audio_event, dict):
+        return {"label": None, "name": None, "notable": False}
+    return {
+        "label": audio_event.get("label"),
+        "name": audio_event.get("name"),
+        "notable": bool(audio_event.get("notable")),
+    }
+
+
 def process_intent(
     text,
     intent,
@@ -245,6 +258,7 @@ def process_intent(
 ):
     """Execute an intent, then style only its user-facing response."""
     emotion = _emotion_from_context(context)
+    audio_event = _audio_event_from_context(context)
 
     def styled_speak(value):
         speak_func(style_reply(value, emotion["strategy"]))
@@ -270,4 +284,5 @@ def process_intent(
         if "reply" in result:
             result["reply"] = style_reply(result["reply"], emotion["strategy"])
         result["emotion"] = emotion
+        result["audio_event"] = audio_event
     return result

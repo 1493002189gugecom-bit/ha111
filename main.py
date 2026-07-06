@@ -7,6 +7,7 @@ import threading
 import time
 import json
 
+from audio_event import build_audio_event_context, format_audio_event_observation
 from command_processor import process_intent
 from config import ASR_ENGINE, CONSOLE_OUTPUT
 from emotion_response import build_emotion_context, format_emotion_observation
@@ -89,9 +90,13 @@ def process_one_audio(path, output_func=print, tts_enabled=None):
             asr_metadata = get_last_transcription()
             context["asr"] = asr_metadata
             context["emotion"] = build_emotion_context(asr_metadata)
+            context["audio_event"] = build_audio_event_context(asr_metadata)
             emotion_display = format_emotion_observation(context["emotion"])
             if emotion_display:
                 observe("EMOTION", emotion_display, output_func=output_func)
+            event_display = format_audio_event_observation(context["audio_event"])
+            if event_display:
+                observe("EVENT", event_display, output_func=output_func)
         if tts_enabled is None:
             result = process_intent(text, intent, context=context)
         else:
@@ -119,9 +124,13 @@ async def process_audio_async(path):
             asr_metadata = get_last_transcription()
             item["asr"] = asr_metadata
             item["emotion"] = build_emotion_context(asr_metadata)
+            item["audio_event"] = build_audio_event_context(asr_metadata)
             emotion_display = format_emotion_observation(item["emotion"])
             if emotion_display:
                 observe("EMOTION", emotion_display)
+            event_display = format_audio_event_observation(item["audio_event"])
+            if event_display:
+                observe("EVENT", event_display)
         result_queue.put(item)
     except Exception as error:
         logger.error(f"[process_audio_async] 异常: {error}", exc_info=True)
@@ -142,6 +151,8 @@ def handle_result():
                     context["asr"] = item.get("asr")
                 if isinstance(item.get("emotion"), dict):
                     context["emotion"] = item["emotion"]
+                if isinstance(item.get("audio_event"), dict):
+                    context["audio_event"] = item["audio_event"]
             else:
                 text = item
                 context = {"speaker": {"speaker_id": "unknown", "source": "legacy"}}
