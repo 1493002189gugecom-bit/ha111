@@ -6,6 +6,45 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 
 class SpeakerPipelineTests(unittest.TestCase):
+    def test_process_audio_async_queues_emotion_context(self):
+        import asyncio
+        import queue
+        import main
+
+        originals = (
+            main.transcribe,
+            main.get_last_transcription,
+            main.identify_speaker,
+            main.result_queue,
+        )
+        try:
+            main.transcribe = lambda path: "turn off the light"
+            main.get_last_transcription = lambda: {
+                "text": "turn off the light",
+                "emotion": "ANGRY",
+                "event": "Speech",
+            }
+            main.identify_speaker = lambda path: {
+                "speaker_id": "user_a",
+                "source": "placeholder",
+            }
+            main.result_queue = queue.Queue()
+
+            asyncio.run(main.process_audio_async("voice/test.wav"))
+            item = main.result_queue.get_nowait()
+
+            self.assertEqual(
+                item["emotion"],
+                {"label": "ANGRY", "strategy": "gentle"},
+            )
+        finally:
+            (
+                main.transcribe,
+                main.get_last_transcription,
+                main.identify_speaker,
+                main.result_queue,
+            ) = originals
+
     def test_placeholder_speaker_recognizer_uses_filename_hint_then_fallback(self):
         from speaker_recognition import identify_speaker
 

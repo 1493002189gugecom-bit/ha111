@@ -93,6 +93,61 @@ class ConsoleOutputTests(unittest.TestCase):
             main.process_intent = original_process_intent
             main.identify_speaker = original_identify_speaker
 
+    def test_process_one_audio_exposes_emotion_context(self):
+        import main
+
+        captured = {}
+        output = []
+        originals = (
+            main.transcribe,
+            main.get_last_transcription,
+            main.get_intent,
+            main.process_intent,
+            main.identify_speaker,
+        )
+        try:
+            main.transcribe = lambda path: "turn off the light"
+            main.get_last_transcription = lambda: {
+                "text": "turn off the light",
+                "emotion": "ANGRY",
+                "event": "Speech",
+            }
+            main.identify_speaker = lambda path: {
+                "speaker_id": "user_a",
+                "source": "placeholder",
+                "confidence": 1.0,
+            }
+            main.get_intent = lambda text: {
+                "type": "control",
+                "device": "light",
+                "action": "turn_off",
+            }
+
+            def fake_process_intent(text, intent, **kwargs):
+                captured["context"] = kwargs["context"]
+                return {"ok": True, "reply": "light off"}
+
+            main.process_intent = fake_process_intent
+            main.process_one_audio(
+                "voice/test.wav",
+                output_func=output.append,
+                tts_enabled=False,
+            )
+
+            self.assertEqual(
+                captured["context"]["emotion"],
+                {"label": "ANGRY", "strategy": "gentle"},
+            )
+            self.assertIn("[EMOTION] 生气 -> 温和回应", output)
+        finally:
+            (
+                main.transcribe,
+                main.get_last_transcription,
+                main.get_intent,
+                main.process_intent,
+                main.identify_speaker,
+            ) = originals
+
 
 if __name__ == "__main__":
     unittest.main()
