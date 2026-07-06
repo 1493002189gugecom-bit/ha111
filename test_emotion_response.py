@@ -58,6 +58,67 @@ class EmotionResponseTests(unittest.TestCase):
         self.assertEqual(style_reply("操作完成", "normal"), "操作完成")
         self.assertEqual(style_reply("我在。操作完成", "gentle"), "我在。操作完成")
 
+    def test_emotion_styles_reply_without_changing_control_intent(self):
+        from command_processor import process_intent
+
+        received = []
+        spoken = []
+        intent = {"type": "control", "device": "挂灯", "action": "turn_off"}
+
+        result = process_intent(
+            "关灯",
+            intent,
+            control_func=lambda value: received.append(value.copy())
+            or {"ok": True},
+            speak_func=spoken.append,
+            save_func=lambda *args, **kwargs: None,
+            tts_enabled=True,
+            context={
+                "speaker": {"speaker_id": "user_a"},
+                "emotion": {"label": "ANGRY", "strategy": "gentle"},
+            },
+            profile_func=lambda speaker_id: {
+                "speaker_id": speaker_id,
+                "name": "主人",
+                "permissions": {"control": True},
+                "preferences": {},
+            },
+            permission_func=lambda value, profile: (True, None),
+            preference_func=lambda value, profile: value,
+        )
+
+        self.assertEqual(received, [intent])
+        self.assertTrue(result["reply"].startswith("我在。"))
+        self.assertEqual(spoken, [result["reply"]])
+        self.assertEqual(result["emotion"]["label"], "ANGRY")
+
+    def test_missing_emotion_context_preserves_existing_reply(self):
+        from command_processor import process_intent
+
+        result = process_intent(
+            "关灯",
+            {"type": "control", "device": "挂灯", "action": "turn_off"},
+            control_func=lambda value: {"ok": True},
+            speak_func=lambda text: None,
+            save_func=lambda *args, **kwargs: None,
+            tts_enabled=False,
+            context={"speaker": {"speaker_id": "user_a"}},
+            profile_func=lambda speaker_id: {
+                "speaker_id": speaker_id,
+                "name": "主人",
+                "permissions": {"control": True},
+                "preferences": {},
+            },
+            permission_func=lambda value, profile: (True, None),
+            preference_func=lambda value, profile: value,
+        )
+
+        self.assertEqual(result["reply"], "主人，挂灯已关闭")
+        self.assertEqual(
+            result["emotion"],
+            {"label": None, "strategy": "normal"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 
 from config import TTS_ENABLED
 from control import control_device
+from emotion_response import style_reply
 from history import get_recent_commands, save_command
 from speaker_profiles import apply_speaker_preferences, get_speaker_profile, is_intent_allowed
 from status_query import format_status_reply, get_device_status
@@ -77,7 +78,7 @@ def _temperature_comment(state, profile):
     return "对你来说现在比较舒适"
 
 
-def process_intent(
+def _process_intent_core(
     text,
     intent,
     control_func=control_device,
@@ -211,3 +212,46 @@ def process_intent(
     reply = f"未知的意图类型: {intent_type}"
     save_func(text, intent, success=False, context=context)
     return {"ok": False, "reply": reply, "intent": intent, "speaker": speaker}
+
+
+def _emotion_from_context(context):
+    if not isinstance(context, dict):
+        return {"label": None, "strategy": "normal"}
+    emotion = context.get("emotion")
+    if not isinstance(emotion, dict):
+        return {"label": None, "strategy": "normal"}
+    return {
+        "label": emotion.get("label"),
+        "strategy": emotion.get("strategy", "normal"),
+    }
+
+
+def process_intent(*args, **kwargs):
+    """Execute an intent, then style only its user-facing response."""
+    call_args = list(args)
+    context = kwargs.get("context")
+    if context is None and len(call_args) > 10:
+        context = call_args[10]
+    emotion = _emotion_from_context(context)
+
+    if len(call_args) > 5:
+        speak_func = call_args[5]
+
+        def styled_speak(text):
+            speak_func(style_reply(text, emotion["strategy"]))
+
+        call_args[5] = styled_speak
+    else:
+        speak_func = kwargs.get("speak_func", speak)
+
+        def styled_speak(text):
+            speak_func(style_reply(text, emotion["strategy"]))
+
+        kwargs["speak_func"] = styled_speak
+
+    result = _process_intent_core(*call_args, **kwargs)
+    if isinstance(result, dict):
+        if "reply" in result:
+            result["reply"] = style_reply(result["reply"], emotion["strategy"])
+        result["emotion"] = emotion
+    return result
